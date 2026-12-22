@@ -1,4 +1,3 @@
-"""Giao diện đồ án. Đặt file này cùng thư mục với Xoa_vat_the.py rồi chạy."""
 import ast
 import importlib
 import types
@@ -11,7 +10,7 @@ from PIL import Image, ImageTk
 
 FOLDER = Path(__file__).resolve().parent
 
-
+#goi ten file
 def load_functions(filename):
     """Chỉ nạp phần hàm, bỏ phần chạy thử cuối file (từ dòng `root = tk.Tk()`)."""
     path = FOLDER / filename
@@ -38,7 +37,7 @@ class App:
         self.tool = tk.StringVar(value="subject")
         self.build_ui()
 
-    # ---------- Giao diện ----------
+    # ui
     def build_ui(self):
         bar = tk.Frame(self.root, padx=8, pady=8)
         bar.pack(side="left", fill="y")
@@ -116,7 +115,6 @@ class App:
     def say(self, text):
         self.status.config(text=text)
 
-    # ---------- Ảnh và trạng thái ----------
     def open_image(self):
         path = filedialog.askopenfilename(filetypes=[("Ảnh", "*.jpg *.jpeg *.png *.bmp")])
         if not path:
@@ -184,7 +182,6 @@ class App:
             except (OSError, ValueError) as error:
                 messagebox.showerror("Lỗi lưu ảnh", str(error))
 
-    # ---------- Hiển thị ----------
     @staticmethod
     def to_uint8(image):
         return np.rint(np.clip(image, 0, 1) * 255).astype(np.uint8)
@@ -227,7 +224,6 @@ class App:
             return min(max(y, 0), h - 1), min(max(x, 0), w - 1)
         return (y, x) if 0 <= y < h and 0 <= x < w else None
 
-    # ---------- Chuột ----------
     def press(self, event):
         pos, tool = self.position(event), self.tool.get()
         if pos is None:
@@ -271,7 +267,6 @@ class App:
         self.last = pos
         self.refresh()
 
-    # ---------- Nối với Xoa_vat_the.py ----------
     def change_tool(self):
         tool = self.tool.get()
         if tool in ("subject", "region"):
@@ -322,7 +317,7 @@ class App:
         self.result = updated
         self.rects.clear()
 
-    # ---------- Module của các bạn khác ----------
+  
     def plugin(self, name):
         """Mỗi module cần hàm xu_ly(image) -> image (float, giá trị 0..1)."""
         if not (FOLDER / f"{name}.py").exists():
