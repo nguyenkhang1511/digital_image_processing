@@ -247,7 +247,7 @@ class App:
         self.button(box, "Bỏ chọn", self.clear1_action)
 
     def build_archive(self, tab):
-        box = self.group(tab, "Tự động (Region 3)")
+        box = self.group(tab, "Tự động")
         self.button(box, "Tự phục chế", self.auto_restore)
         self.auto_on_open = tk.BooleanVar(value=False)
         ttk.Checkbutton(
