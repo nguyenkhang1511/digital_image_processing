@@ -5,7 +5,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox
 import numpy as np
-import project
+import xoa_vat_the
 import matplotlib.pyplot as plt
 from matplotlib.widgets import Button, RadioButtons, Slider
 
@@ -30,7 +30,7 @@ def opening(image, r=1):
     return dilation(erosion(image, r), r)
 
 def closing(image, r=1):
-    if image.dtype == bool: return project.closing(image, r)
+    if image.dtype == bool: return xoa_vat_the.closing(image, r)
     return erosion(dilation(image, r), r)
 
 def top_hat(gray, r=1):
@@ -42,15 +42,15 @@ def black_hat(gray, r=1):
 
 # Chương 5. Phân ngưỡng trên ảnh đáp ứng, mức 0 là nền.
 def threshold(response, t=None):
-    if t is None: t = project.otsu(response)
+    if t is None: t = xoa_vat_the.otsu(response)
     return response >= max(1, t)
 
 def estimate_parameters(gray):
     # Sai lệch điển hình so với trung bình 3×3 dùng để ước lượng nhiễu.
-    noise = np.median(np.abs(gray - project.local_mean(gray, 1)))
+    noise = np.median(np.abs(gray - xoa_vat_the.local_mean(gray, 1)))
     delta = min(40, max(4, round(3 * noise)))
     limit = min(18, max(10, round(min(gray.shape)/36)))
-    diff = gray - project.local_mean(gray, limit)
+    diff = gray - xoa_vat_the.local_mean(gray, limit)
     marks = ((diff > 2*delta) & (gray >= int(gray.max()) - 2*delta)) | (
              (diff < -2*delta) & (gray <= int(gray.min()) + 2*delta))
     # Đo độ dày vết bằng số lần co cho đến khi mất phần lõi.
@@ -61,8 +61,8 @@ def estimate_parameters(gray):
         r += 1
     r = min(limit, 2*r - 1)
     # Chặn ngưỡng Otsu quá thấp trên ảnh có nhiều hạt nhiễu.
-    bright = max(3*delta, project.otsu(top_hat(gray, r)))
-    dark = max(3*delta, project.otsu(black_hat(gray, r)))
+    bright = max(3*delta, xoa_vat_the.otsu(top_hat(gray, r)))
+    dark = max(3*delta, xoa_vat_the.otsu(black_hat(gray, r)))
     margin = min(2, r//4) if noise >= 1 else 0
     return r, bright, dark, delta, margin
 
@@ -115,19 +115,19 @@ def damage_mask(gray, r, bright, dark, delta, margin=0):
         core = threshold(response, t) & (distance <= 2*delta)
         eligible = threshold(response, t - delta) & (distance <= 4*delta)
         seeds |= core
-        if core.any(): grown |= project.connected(eligible, zip(*core.nonzero()))
+        if core.any(): grown |= xoa_vat_the.connected(eligible, zip(*core.nonzero()))
     if not seeds.any(): return seeds
     region = dilation(closing(grown, 2), margin)
     return watershed(gray, closing(seeds), region)
 
 def restore(image, path):
-    gray = project.pixel_levels(image @ [.299, .587, .114] if image.ndim == 3 else image)
+    gray = xoa_vat_the.pixel_levels(image @ [.299, .587, .114] if image.ndim == 3 else image)
     defaults = estimate_parameters(gray)
     edits = np.zeros_like(gray, dtype=np.int8)
     seeds, last, params = [], None, None
     mask = grown = result = None
     titles = ("Ảnh gốc", "Vùng cần vá · bấm để chỉnh", "Mask nhị phân")
-    fig, axes = project.show_images((image, image, edits), titles, (12, 7))
+    fig, axes = xoa_vat_the.show_images((image, image, edits), titles, (12, 7))
     fig.subplots_adjust(bottom=.34, top=.88)
     overlay = axes[1].imshow(np.zeros((*gray.shape, 4), np.uint8), interpolation="nearest")
     axes[2].images[0].set_interpolation("nearest")
@@ -159,7 +159,7 @@ def restore(image, path):
         params = values
         grown = damage_mask(gray, *params)
         for point in seeds:
-            grown |= project.region_growing(gray, point, params[3])
+            grown |= xoa_vat_the.region_growing(gray, point, params[3])
         preview()
 
     def edit(event):
@@ -172,10 +172,10 @@ def restore(image, path):
         if not (0 <= point[0] < len(gray) and 0 <= point[1] < gray.shape[1]): return
         if tools.value_selected == "Seed":
             seeds.append(point)
-            grown |= project.region_growing(gray, point, params[3])
+            grown |= xoa_vat_the.region_growing(gray, point, params[3])
         else:
             value = 1 if tools.value_selected == "Cọ tô" else -1
-            project.brush_stroke(edits, last or point, point, int(sliders[-1].val), value)
+            xoa_vat_the.brush_stroke(edits, last or point, point, int(sliders[-1].val), value)
             last = point
         preview()
 
@@ -193,7 +193,7 @@ def restore(image, path):
             else:
                 status.set_text("Đang vá các vùng đã chọn…")
                 fig.canvas.draw()
-                result, _ = project.fill_part(image, mask)
+                result, _ = xoa_vat_the.fill_part(image, mask)
                 axes[2].images[0].set_data(result)
                 axes[2].set_title("Ảnh sau khi vá")
                 status.set_text("Có thể lưu PNG hoặc chỉnh lại mask trên ảnh giữa.")
@@ -207,7 +207,7 @@ def restore(image, path):
                 status.set_text("Hãy chọn tên PNG khác ảnh gốc.")
             else:
                 try:
-                    plt.imsave(dest, project.pixel_levels(result), cmap="gray", vmin=0, vmax=255)
+                    plt.imsave(dest, xoa_vat_the.pixel_levels(result), cmap="gray", vmin=0, vmax=255)
                     status.set_text(f"Đã lưu {Path(dest).name}")
                 except OSError as error:
                     status.set_text(str(error))
@@ -218,7 +218,7 @@ def restore(image, path):
     fig.canvas.mpl_connect("motion_notify_event", edit)
     fig.canvas.mpl_connect("button_release_event", update)  # Tính lại khi thả thanh trượt.
     update()
-    project.interact(fig)
+    xoa_vat_the.interact(fig)
 
 def main():
     root = tk.Tk()
@@ -228,7 +228,7 @@ def main():
     root.destroy()
     if not path: return
     try:
-        image = project.read_image(path)
+        image = xoa_vat_the.read_image(path)
     except (OSError, ValueError) as error:
         return messagebox.showerror("Không đọc được ảnh", str(error))
     restore(image, Path(path))

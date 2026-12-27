@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps, ImageTk
 
-import project
+import xoa_vat_the
 from editor_theme import ACCENT, BG, MUTED, install_theme
 from ui_layout import RESTORE_LEGEND, build
 from chapters_6_7 import LABEL_NAMES, lbph, predict, train_linear_svm
@@ -63,7 +63,7 @@ class RemovalEditor:
     def show(self):
         app = self.app
         if app.base is not None and self.selection is None:
-            self.selection = project.Selection(app.base)
+            self.selection = xoa_vat_the.Selection(app.base)
             self.selection.prepare()
             self.amount.set(self.selection.expansion)
         for key, section in self.sections.items():
@@ -209,8 +209,8 @@ class RemovalEditor:
         self.app.configure(cursor="watch")
         self.app.update_idletasks()
         try:
-            self.repair = project.Repair(self.selection)
-            self.app.result = project.pixel_levels(self.repair.image)
+            self.repair = xoa_vat_the.Repair(self.selection)
+            self.app.result = xoa_vat_the.pixel_levels(self.repair.image)
             self.resume()
         except (ValueError, ArithmeticError) as exc:
             self.app.notice(str(exc))
@@ -223,7 +223,7 @@ class RemovalEditor:
             if target is None or source is None:
                 raise ValueError("Khoanh nền mẫu bên trái và phần cần sửa bên phải.")
             self.repair.fill(target, source)
-            self.app.result = project.pixel_levels(self.repair.image)
+            self.app.result = xoa_vat_the.pixel_levels(self.repair.image)
             self.clear_boxes()
             self.app.notice("Đã điền phần vừa chọn. Có thể khoanh tiếp hoặc bấm Hoàn tất.")
         except (ValueError, ArithmeticError) as exc:
@@ -234,7 +234,7 @@ class RemovalEditor:
             self.app.notice("Chưa có phần điền thủ công để lùi.")
             return
         self.repair.undo()
-        self.app.result = project.pixel_levels(self.repair.image)
+        self.app.result = xoa_vat_the.pixel_levels(self.repair.image)
         self.clear_boxes()
         self.app.notice("Đã lùi một phần.")
 
@@ -266,8 +266,8 @@ class RemovalEditor:
                                            filetypes=[("PNG", "*.png")])
         if path:
             try:
-                rgba = project.sticker(self.selection.image, mask)
-                Image.fromarray(project.pixel_levels(rgba)).save(path, format="PNG")
+                rgba = xoa_vat_the.sticker(self.selection.image, mask)
+                Image.fromarray(xoa_vat_the.pixel_levels(rgba)).save(path, format="PNG")
                 self.app.notice(f"Đã lưu nhãn {Path(path).name}.")
             except OSError as exc:
                 self.app.notice(str(exc))
@@ -302,7 +302,7 @@ class RemovalEditor:
         if app.show_masks.get():
             left = left.copy()
             if selected.any():
-                counts = project.box_sum(np.pad(selected, 1), 3)
+                counts = xoa_vat_the.box_sum(np.pad(selected, 1), 3)
                 left[selected] = .6*left[selected] + .4*np.array([255, 40, 30])
                 left[selected & (counts < 9)] = 255
             if keep.any():
@@ -320,8 +320,8 @@ class RemovalEditor:
         title = "Nhãn tách nền"
         if sel.markers: title = f"Nhãn {sel.active}/{1+len(sel.markers)} · bấm vùng màu để đổi"
         if selected.any():
-            cutout = project.sticker(sel.image, selected, counts)
-            app.draw(app.right, project.pixel_levels(cutout))
+            cutout = xoa_vat_the.sticker(sel.image, selected, counts)
+            app.draw(app.right, xoa_vat_the.pixel_levels(cutout))
         else:
             app.empty_view(app.right, "Chọn vật thể trên ảnh bên trái")
         app.headers[2].configure(text=title)
