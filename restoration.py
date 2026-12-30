@@ -1,17 +1,12 @@
-"""Xử lý ảnh RGB uint8. Các mặt nạ là ma trận bool cùng kích thước ảnh."""
-
 from dataclasses import dataclass
-
 import cv2
 import numpy as np
-
-from chapters_2_3 import can_bang_histogram, gaussian, ghep_sang, phan_tich, tach_sang, u8
-from chapters_6_7 import NEIGHBORS
-
-
+from image_tone import can_bang_histogram, gaussian, ghep_sang, tach_sang, u8
 DIRECTIONS = ((1, 0), (0, 1), (1, 1), (1, -1))
-
-
+NEIGHBORS = (
+    (-1, -1), (-1, 0), (-1, 1), (0, 1),
+    (1, 1), (1, 0), (1, -1), (0, -1),
+)
 @dataclass(frozen=True)
 class Settings:
     dot_threshold: int = 48
@@ -19,14 +14,9 @@ class Settings:
     gamma: float = 1.0
     histogram: float = 0.0
     sharpen: float = 0.0
-
-
 def grayscale(image):
     return cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
-
-
 def clean_dots(image, threshold, protected):
-    """Trung vị 3×3 có chọn lọc, tránh thay các điểm thuộc đường mảnh."""
     gray = grayscale(image)
     mask = np.zeros(gray.shape, dtype=bool)
     if threshold <= 0 or min(gray.shape) < 3:
@@ -46,17 +36,12 @@ def clean_dots(image, threshold, protected):
     clean = image.copy()
     clean[mask] = median[mask]
     return clean, mask
-
-
 def line_kernel(dx, dy, radius):
     kernel = np.zeros((2 * radius + 1, 2 * radius + 1), np.uint8)
     offsets = np.arange(-radius, radius + 1)
     kernel[radius + dy * offsets, radius + dx * offsets] = 1
     return kernel
-
-
 def find_scratches(image, threshold, protected):
-    """Top-Hat/Black-Hat, Otsu và hình thái theo bốn hướng."""
     gray = grayscale(image)
     h, w = gray.shape
     directions = np.zeros((len(DIRECTIONS), h, w), dtype=bool)
@@ -89,10 +74,7 @@ def find_scratches(image, threshold, protected):
             support = cv2.dilate((aligned & seeds).astype(np.uint8), line_kernel(-dy, dx, 1))
             directions[index] |= weak & (support > 0)
     return directions
-
-
 def grow_region(image, seed, radius, tolerance=22):
-    """Region Growing bốn lân cận, chặn trong vùng quanh điểm bấm."""
     x, y = seed
     h, w = image.shape[:2]
     if not (0 <= x < w and 0 <= y < h):
@@ -108,10 +90,7 @@ def grow_region(image, seed, radius, tolerance=22):
     result = np.zeros((h, w), dtype=bool)
     result[y0:y1, x0:x1] = mask[1:-1, 1:-1] == 2
     return result
-
-
 def refine_spots(image, selected, polarity, threshold=24):
-    """Thu hẹp vùng tô vào mảng sáng hoặc tối nổi bật trong chính vùng đó."""
     if polarity not in ("bright", "dark"):
         raise ValueError("Chọn lọc mảng sáng hoặc tối.")
     x0, y0, x1, y1 = patch_bounds(selected, margin=23)
@@ -126,10 +105,7 @@ def refine_spots(image, selected, polarity, threshold=24):
     result = np.zeros_like(selected)
     result[y0:y1, x0:x1] = refined
     return result
-
-
 def scan_wear(image, selected, protected, polarity="bright", threshold=27, sample=None, thin_only=False):
-    """Tách mảng bong và vết nứt trong vùng tìm kiếm, có thể kèm mẫu màu Lab."""
     if polarity not in ("bright", "dark"):
         raise ValueError("Chọn quét vết sáng hoặc vết tối.")
     allowed = selected & ~protected
@@ -149,7 +125,6 @@ def scan_wear(image, selected, protected, polarity="bright", threshold=27, sampl
     residual = sign * (gray - center)
     edge = cv2.morphologyEx(raw, op, small, borderType=cv2.BORDER_REPLICATE)
     cutoff = max(10, int(threshold))
-
     weak = ((thin >= cutoff * 0.46) & (edge >= cutoff * 0.53) & (residual >= cutoff * 0.12))
     weak |= (thick >= cutoff * 0.60) & (residual >= cutoff * 0.20)
     strong = ((thin >= cutoff * 0.86) & (edge >= cutoff) & (residual >= cutoff * 0.20))
@@ -157,14 +132,12 @@ def scan_wear(image, selected, protected, polarity="bright", threshold=27, sampl
     strong |= (edge >= cutoff * 1.45) & (residual >= cutoff * 0.22)
     distance = None
     if sample is not None:
-        # Mẫu vết hỏng giúp phân biệt lớp giấy lộ ra với vùng sáng tự nhiên.
         sx, sy = sample
         h, w = image.shape[:2]
         if not (0 <= sx < w and 0 <= sy < h):
             raise ValueError("Mẫu màu phải nằm trong ảnh.")
         patch = image[max(0, sy - 1):sy + 2, max(0, sx - 1):sx + 2]
         sample_lab = cv2.cvtColor(patch, cv2.COLOR_RGB2LAB).reshape(-1, 3).astype(np.float32)
-        # Điểm người dùng bấm có ích với vết mảnh; trung vị giảm ảnh hưởng nhiễu.
         click = cv2.cvtColor(image[sy:sy + 1, sx:sx + 1], cv2.COLOR_RGB2LAB)[0, 0]
         reference = 0.72 * click + 0.28 * np.median(sample_lab, axis=0)
         lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
@@ -173,10 +146,7 @@ def scan_wear(image, selected, protected, polarity="bright", threshold=27, sampl
         weak &= distance <= 27
         strong &= distance <= 23
         strong |= (distance <= 13) & (thick >= cutoff * 0.7) & (residual >= cutoff * 0.18)
-
     if thin_only:
-        # Một đường nứt mảnh khác nền ở cả hai phía. Quét nhiều góc để
-        # những đoạn chéo và đứt quãng ngắn vẫn có thể nối thành vệt.
         height, width = gray.shape
         response = (edge >= cutoff * 0.72) & (residual >= cutoff * 0.12) & allowed[box]
         if distance is not None:
@@ -204,10 +174,8 @@ def scan_wear(image, selected, protected, polarity="bright", threshold=27, sampl
         result = np.zeros_like(selected, dtype=bool)
         result[box] = fine
         return result
-
     weak &= allowed[box]
     strong &= weak
-    # Ngưỡng kép: hạt giống mạnh giữ lại các đoạn yếu thực sự nối với vết.
     link = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
     linked = cv2.morphologyEx(weak.astype(np.uint8), cv2.MORPH_CLOSE, link).astype(bool) & allowed[box]
     count, labels, stats, _ = cv2.connectedComponentsWithStats(linked.astype(np.uint8), connectivity=8)
@@ -216,7 +184,6 @@ def scan_wear(image, selected, protected, polarity="bright", threshold=27, sampl
     accepted = (area >= 3) & (seeds >= np.maximum(1, np.ceil(area * 0.055)))
     accepted[0] = False
     mask = accepted[labels]
-    # Chỉ nới mép một pixel khi đáp ứng ở ảnh gốc còn đủ mạnh.
     rim = cv2.dilate(mask.astype(np.uint8), link).astype(bool)
     still_damaged = (edge >= cutoff * 0.45) & (residual >= cutoff * 0.08)
     if sample is not None:
@@ -225,10 +192,7 @@ def scan_wear(image, selected, protected, polarity="bright", threshold=27, sampl
     result = np.zeros_like(selected, dtype=bool)
     result[box] = mask
     return result
-
-
 def find_flakes(image, excluded):
-    """Tìm mảng bong nhỏ dựa trên độ nổi, độ bão hòa và nền ở quanh mảng."""
     h, w = image.shape[:2]
     found = np.zeros((h, w), dtype=bool)
     side = min(h, w)
@@ -250,12 +214,10 @@ def find_flakes(image, excluded):
             continue
         contrast = cv2.morphologyEx(light, mode, kernel, borderType=cv2.BORDER_REPLICATE)
         local = sign * (light - center)
-        # Khi độ sáng chỉ nhô nhẹ, cần thêm dấu hiệu lớp màu bị mất.
         faded = (chroma_drop >= 4) & (roi_chroma >= 13)
         strong = ((contrast >= 25) & (local >= 19)) | ((contrast >= 18) & (local >= 5) & faded)
         weak = ((contrast >= 13) & (local >= 5)) | ((contrast >= 11) & (local >= 1) & faded)
         if sign < 0:
-            # Hạn chế nhầm mắt, tóc, chữ và bóng đổ với lớp màu bong tối.
             strong &= (local >= 26) & ((roi_chroma < 9) | faded)
             weak &= (local >= 8) & ((roi_chroma < 9) | faded)
         weak &= ~excluded
@@ -290,8 +252,6 @@ def find_flakes(image, excluded):
             if separation < (12 if sign > 0 and loss >= 4 else 21) or agreement < 0.72:
                 continue
             support = component & (weak[box] | (contrast[box] >= 13))
-            # Thu lại viền mảng đã làm mờ ở bước dò. Chỉ nới về phía còn lệch
-            # rõ so với nền sạch, không giãn cả mặt nạ sang chi tiết lân cận.
             rim_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (4 * step + 1, 4 * step + 1))
             rim = cv2.dilate(support.astype(np.uint8), rim_kernel) > 0
             closed_support = cv2.morphologyEx(support.astype(np.uint8), cv2.MORPH_CLOSE, join).astype(bool)
@@ -305,8 +265,6 @@ def find_flakes(image, excluded):
             support |= (rim | inside) & plausible & ~excluded[box]
             score = separation + min(46.0, 3.5 * max(0.0, loss)) + 8 * agreement
             candidates.append((score, box, support))
-
-    # Xử lý những mảng rõ nhất. Giữ diện tích sửa tự động nhỏ để tránh làm phẳng ảnh.
     limit = max(24, int(h * w * 0.009))
     used = 0
     for _, box, mask in sorted(candidates, key=lambda candidate: candidate[0], reverse=True)[:18]:
@@ -316,16 +274,11 @@ def find_flakes(image, excluded):
             found[box] |= new
             used += added
     return found
-
-
 def automatic_masks(image, settings, manual, protected):
-    """Sinh hai mặt nạ tự động từ chính ảnh, để giao diện có thể chỉnh sửa."""
     excluded = manual | protected
     clean, _ = clean_dots(image, settings.dot_threshold, excluded)
     flakes = find_flakes(clean, excluded)
     directions = find_scratches(clean, max(48, settings.scratch_threshold), excluded | flakes)
-    # Ở ảnh màu, giữ vết mảnh chỉ khi hai bên còn màu rõ hơn ở tâm vết.
-    # Biên tóc, nếp áo có thể đủ thẳng nhưng thường giữ sắc độ của nền.
     colors = clean.astype(np.float32)
     maximum = colors.max(axis=2)
     chroma = maximum - colors.min(axis=2)
@@ -343,15 +296,11 @@ def automatic_masks(image, settings, manual, protected):
             faded = np.minimum(padded[left], padded[right]) - saturation
             brighter = light >= (padded_light[left] + padded_light[right]) / 2
             evidence = (faded >= np.where(brighter, 6, 11)) & directions[index]
-            # Chỉ nhận đoạn thẳng đã có bằng chứng màu ở nhiều pixel kề nhau.
             run = cv2.morphologyEx(evidence.astype(np.uint8), cv2.MORPH_CLOSE, line_kernel(dx, dy, 1))
             run = cv2.morphologyEx(run, cv2.MORPH_OPEN, line_kernel(dx, dy, 2))
             directions[index] &= cv2.dilate(run, line_kernel(dx, dy, 2)).astype(bool)
     return directions, flakes
-
-
 def find_crack_network(image, excluded):
-    """Định vị điểm giao của nhiều vết nứt sáng–tối, rồi chỉ sửa quanh các nhánh."""
     height, width = image.shape[:2]
     empty = np.zeros((height, width), dtype=bool)
     if min(height, width) < 120:
@@ -365,11 +314,9 @@ def find_crack_network(image, excluded):
         skip = cv2.resize(excluded.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST).astype(bool)
     else:
         preview, skip = image, excluded
-
     selection = ~skip
     bright = scan_wear(preview, selection, skip, "bright", 12, thin_only=True)
     dark = scan_wear(preview, selection, skip, "dark", 12, thin_only=True)
-    # Nếp gấp giấy thường có mép sáng sát bóng tối. Ưu tiên các đoạn có cả hai.
     nearby = np.ones((5, 5), np.uint8)
     paired = (bright & (cv2.dilate(dark.astype(np.uint8), nearby) > 0))
     paired |= dark & (cv2.dilate(bright.astype(np.uint8), nearby) > 0)
@@ -379,7 +326,6 @@ def find_crack_network(image, excluded):
                          threshold=max(22, minimum_length // 2), minLineLength=minimum_length, maxLineGap=8)
     if raw is None or raw.size < 32:
         return empty
-
     lines = raw.reshape(-1, 4)
     lengths = np.linalg.norm(lines[:, 2:] - lines[:, :2], axis=1)
     lines = lines[np.argsort(-lengths, kind="stable")[:100]]
@@ -399,8 +345,6 @@ def find_crack_network(image, excluded):
     y, x = np.unravel_index(score.argmax(), score.shape)
     if score[y, x] < 33:
         return empty
-
-    # Chọn các nhánh đi qua gần nút giao, thay vì lấy cả khu vực quanh đó.
     point = np.array([x, y])
     projected = np.clip(((point - start) * vector).sum(axis=1) / (vector**2).sum(axis=1), 0, 1)
     distance = np.linalg.norm(start + projected[:, None] * vector - point, axis=1)
@@ -411,29 +355,21 @@ def find_crack_network(image, excluded):
         cv2.line(tight, tuple(p), tuple(q), 1, max(5, size // 65), cv2.LINE_8)
     network = (paired & (corridor > 0)) | ((bright | dark) & (tight > 0))
     if scale < 1:
-        # Dò lại ở độ phân giải thật: viền hẹp dễ bị nhòe khi thu nhỏ ảnh.
         bounded = cv2.resize(corridor, (width, height), interpolation=cv2.INTER_NEAREST).astype(bool)
         network = scan_wear(image, bounded, excluded, "bright", 12, thin_only=True)
         network |= scan_wear(image, bounded, excluded, "dark", 12, thin_only=True)
     return network & ~excluded
-
-
 def automatic_repair_masks(image, settings, manual, protected):
     directions, flakes = automatic_masks(image, settings, manual, protected)
     cracks = find_crack_network(image, manual | protected)
     if cracks.any():
-        # Khi có mạng nứt rõ, giữ các đề xuất sửa mảng/vệt quanh mạng nứt.
-        # Lọc chấm vẫn xử lý các điểm nhiễu cô lập trên toàn ảnh.
         radius = max(12, min(55, round(0.08 * min(cracks.shape))))
         footprint = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * radius + 1, 2 * radius + 1))
         neighborhood = cv2.dilate(cracks.astype(np.uint8), footprint).astype(bool)
         directions &= neighborhood
         flakes &= neighborhood
     return directions, flakes, cracks
-
-
 def fill_thin(image, directions, excluded):
-    """Nội suy Gaussian theo hướng cắt ngang vết. Chỉ dùng phía còn sạch."""
     mask = directions.any(axis=0)
     if not mask.any():
         return image.copy(), mask
@@ -457,8 +393,6 @@ def fill_thin(image, directions, excluded):
     result = image.copy()
     result[filled] = u8(sums[filled] / hits[filled, None])
     return result, filled
-
-
 def patch_bounds(mask, margin=5):
     rows, cols = np.where(mask)
     if not rows.size:
@@ -466,10 +400,7 @@ def patch_bounds(mask, margin=5):
     h, w = mask.shape
     return (max(0, int(cols.min()) - margin), max(0, int(rows.min()) - margin),
             min(w, int(cols.max()) + margin + 1), min(h, int(rows.max()) + margin + 1))
-
-
 def lbp_map(gray):
-    """Phiên bản NumPy của lbp_code, giữ thứ tự bit và phép so sánh >."""
     h, w = gray.shape
     codes = np.zeros(gray.shape, dtype=np.uint8)
     center = gray[1:-1, 1:-1]
@@ -477,15 +408,10 @@ def lbp_map(gray):
         neighbor = gray[1 + dy:h - 1 + dy, 1 + dx:w - 1 + dx]
         codes[1:-1, 1:-1] |= (neighbor > center).astype(np.uint8) << bit
     return codes
-
-
 def ring_histogram(gray, ring):
     counts = np.bincount(lbp_map(gray)[ring], minlength=256)
     return counts / max(1, counts.sum())
-
-
 def suggest_donor(image, mask, unavailable):
-    """Tìm mảng sạch tương tự theo màu ở phần chồng lấn và histogram LBP."""
     x0, y0, x1, y1 = patch_bounds(mask)
     width, height = x1 - x0, y1 - y0
     if width < 3 or height < 3 or max(width, height) > 140:
@@ -530,8 +456,6 @@ def suggest_donor(image, mask, unavailable):
         ranked.append((color + 14 * difference + 0.65 * mismatch, x, y))
     _, x, y = min(ranked)
     return x + width // 2, y + height // 2
-
-
 def donor_bounds(mask, donor):
     x0, y0, x1, y1 = patch_bounds(mask)
     width, height = x1 - x0, y1 - y0
@@ -540,10 +464,7 @@ def donor_bounds(mask, donor):
     if x < 0 or y < 0 or x + width > w or y + height > h:
         raise ValueError("Mảng nguồn nằm sát mép. Hãy chọn tâm xa mép ảnh hơn.")
     return x, y, x + width, y + height
-
-
 def fill_patch(image, mask, donor, unavailable, baseline=None):
-    """Ghép mảng nguồn, cân lệch màu ở mép và chỉ ghi vào mặt nạ đích."""
     x0, y0, x1, y1 = patch_bounds(mask)
     sx, sy, ex, ey = donor_bounds(mask, donor)
     if unavailable[sy:ey, sx:ex].any():
@@ -555,27 +476,21 @@ def fill_patch(image, mask, donor, unavailable, baseline=None):
     ring &= ~unavailable[y0:y1, x0:x1]
     if ring.any():
         source += np.clip(np.median(target[ring] - source[ring], axis=0), -32, 32)
-    # Trộn nhẹ với kết quả nội suy ở mép bên trong, để giữ nguyên pixel ngoài mặt nạ.
     inner = cv2.distanceTransform(hole.astype(np.uint8), cv2.DIST_L2, 3)
     alpha = np.clip(inner / 2.5, 0, 1)[..., None]
     smooth = (cv2.inpaint(target, hole.astype(np.uint8), 3, cv2.INPAINT_TELEA)
               if baseline is None else baseline[y0:y1, x0:x1])
-    # Giảm trọng số nguồn ở nơi màu nền lệch mạnh để tránh sao chép nét lạ.
     mismatch = cv2.GaussianBlur(np.abs(source - smooth).mean(axis=2), (7, 7), 1.3)
     alpha *= np.clip((42 - mismatch) / 24, 0, 1)[..., None]
     result = image.copy() if baseline is None else baseline.copy()
     result[y0:y1, x0:x1][hole] = u8(alpha * source + (1 - alpha) * smooth)[hole]
     return result
-
-
 def fill_regions(image, mask, unavailable, baseline=None):
-    """Nhóm các vết bong gần nhau. Mỗi nhóm lấy một mảng nguồn riêng."""
     result = (cv2.inpaint(image, mask.astype(np.uint8), 3, cv2.INPAINT_TELEA)
               if baseline is None else baseline.copy())
     groups = cv2.dilate(mask.astype(np.uint8), np.ones((9, 9), np.uint8))
     count, labels = cv2.connectedComponents(groups, connectivity=8)
     area = np.bincount(labels[mask], minlength=count)
-    # Chấm nhỏ dùng trực tiếp kết quả nội suy. Ưu tiên tìm nguồn cho mảng lớn.
     for label in np.argsort(-area)[0:24]:
         if label == 0 or area[label] < 15:
             continue
@@ -587,11 +502,8 @@ def fill_regions(image, mask, unavailable, baseline=None):
             continue
         result[region] = patched[region]
     return result
-
-
-def restore(image, settings, manual, protected, directions=None, donor=None, match_patches=False,
+def restore(image, settings, manual, protected, directions=None,
             auto_flakes=None, auto_cracks=None):
-    """Khử chấm → sửa theo mask → chỉnh tông. Trả ảnh và ba mặt nạ đã áp dụng."""
     shape = image.shape[:2]
     if image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] != 3 or not image.size:
         raise ValueError("Cần ảnh RGB 8 bit.")
@@ -620,12 +532,7 @@ def restore(image, settings, manual, protected, directions=None, donor=None, mat
         baseline = cv2.inpaint(clean, regions.astype(np.uint8), 3, cv2.INPAINT_TELEA)
         if flakes.any():
             baseline = fill_regions(clean, flakes, unavailable, baseline=baseline)
-        if manual.any() and donor is not None:
-            baseline = fill_patch(clean, manual, donor, unavailable, baseline=baseline)
-        elif manual.any() and match_patches:
-            baseline = fill_regions(clean, manual, unavailable, baseline=baseline)
         clean = baseline
-
     if settings.histogram or settings.gamma != 1.0 or settings.sharpen:
         light = tach_sang(clean)
         adjusted = light.copy()
@@ -642,15 +549,3 @@ def restore(image, settings, manual, protected, directions=None, donor=None, mat
         enhanced[protected] = image[protected]
         clean = enhanced
     return clean, dots, scratches | cracks, manual | flakes
-
-
-def frequency_views(image):
-    """DFT tự tính trên ảnh thu nhỏ, trả phổ log, thông thấp, thông cao."""
-    h, w = image.shape[:2]
-    scale = min(1.0, 144 / max(h, w))
-    reduced = cv2.resize(image, (max(1, round(w * scale)), max(1, round(h * scale))), interpolation=cv2.INTER_AREA)
-    spectrum, low, high = phan_tich(tach_sang(reduced), d0=max(2, min(reduced.shape[:2]) / 7))
-    maximum = spectrum.max()
-    if maximum:
-        spectrum = spectrum * (255 / maximum)
-    return u8(spectrum), u8(low), u8(high + 128)

@@ -1,8 +1,5 @@
-"""Bảng màu và bảng điều khiển dùng chung."""
-
 import tkinter as tk
 from tkinter import ttk
-
 BG = "#101820"
 PANEL = "#192631"
 FIELD = "#243542"
@@ -11,8 +8,6 @@ TEXT = "#eff5f8"
 MUTED = "#bacbd4"
 ACCENT = "#82edcc"
 LINE = "#385063"
-
-
 def install_theme(root):
     root.configure(bg=BG)
     root.option_add("*TCombobox*Listbox.background", FIELD)
@@ -57,15 +52,11 @@ def install_theme(root):
                   bordercolor=[("focus", ACCENT)])
     style.configure("Vertical.TScrollbar", background=FIELD, troughcolor=BG, bordercolor=BG,
                     arrowcolor=MUTED, lightcolor=FIELD, darkcolor=FIELD)
-
-
 def card(parent, title):
     group = ttk.Frame(parent, style="Panel.TFrame", padding=10)
     group.pack(fill="x", pady=(0, 8))
     ttk.Label(group, text=title, style="Section.TLabel").pack(anchor="w", pady=(0, 6))
     return group
-
-
 def scroll_panel(parent):
     outer = ttk.Frame(parent)
     outer.pack(fill="both", expand=True)

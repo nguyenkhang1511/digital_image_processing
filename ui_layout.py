@@ -1,11 +1,7 @@
-"""Bố cục cửa sổ chính."""
 import tkinter as tk
 from tkinter import ttk
 from editor_theme import VIEW, LINE, PANEL, FIELD, ACCENT, card, scroll_panel
-
-
-RESTORE_LEGEND = "Đỏ: vùng sửa  ·  Cam: xước  ·  Tím: bong  ·  Xanh: giữ  ·  Vàng: nguồn"
-
+RESTORE_LEGEND = "Đỏ: vùng sửa  ·  Cam: xước  ·  Tím: bong  ·  Xanh: giữ"
 def build(app):
     self = app
     toolbar = ttk.Frame(self, padding=(16, 12), style="Panel.TFrame")
@@ -20,7 +16,6 @@ def build(app):
                             style="Accent.TButton" if column == 0 else "Toolbar.TButton")
         button.grid(row=0, column=column, sticky="nsew", padx=4)
         self.toolbar_buttons.append(button)
-
     bar = ttk.Frame(self, padding=(20, 10, 20, 10))
     bar.pack(fill="x")
     ttk.Label(bar, text="Xưởng Ảnh", style="Title.TLabel").pack(side="left", padx=(0, 20))
@@ -56,7 +51,6 @@ def build(app):
     self.control(tone, "Gamma (<1 sáng hơn)", self.gamma, .45, 2.0, .05, editable=True)
     self.control(tone, "Cân bằng histogram", self.histogram, 0, .55, .05, editable=True)
     self.control(tone, "Unsharp Masking", self.sharpen, 0, .7, .05, editable=True)
-
     damage = card(side, "Hư hỏng")
     ttk.Checkbutton(damage, text="Giảm chấm sáng/tối", variable=self.dots_enabled).pack(anchor="w")
     self.control(damage, "Ngưỡng chấm", self.dot_threshold, 15, 100, 1)
@@ -68,14 +62,10 @@ def build(app):
     marks = card(side, "Vùng xử lý")
     ttk.Combobox(marks, textvariable=self.tool, state="readonly", values=(
         "Khoanh chữ nhật", "Cọ vùng hỏng", "Bảo vệ chi tiết", "Tẩy dấu",
-        "Chọn theo điểm", "Chọn nguồn ghép", "Lấy mẫu màu bong",
+        "Chọn theo điểm", "Lấy mẫu màu bong",
     )).pack(fill="x")
     self.control(marks, "Bán kính cọ", self.brush, 1, 120, 1)
     self.control(marks, "Độ lan khi chọn điểm", self.tolerance, 3, 75, 1)
-    actions = ttk.Frame(marks, style="Panel.TFrame")
-    actions.pack(fill="x", pady=(4, 0))
-    ttk.Button(actions, text="Gợi ý nguồn LBPH", command=self.find_source).pack(side="left", fill="x", expand=True)
-    ttk.Button(actions, text="Bỏ nguồn", command=self.clear_donor).pack(side="left", padx=(4, 0))
     actions = ttk.Frame(marks, style="Panel.TFrame")
     actions.pack(fill="x", pady=(4, 0))
     ttk.Button(actions, text="Nhập mask", command=self.load_mask).pack(side="left", fill="x", expand=True)
@@ -90,10 +80,6 @@ def build(app):
     ttk.Combobox(actions, textvariable=self.wear_polarity, state="readonly", width=8,
                  values=("Vết sáng", "Vết tối", "Cả hai", "Nứt mảnh")).pack(side="left", padx=(4, 0))
     ttk.Button(marks, text="Bỏ mẫu màu bong", command=self.clear_wear_sample).pack(fill="x", pady=(4, 0))
-    analysis = card(side, "Phân tích")
-    ttk.Button(analysis, text="Phổ Fourier", command=self.show_fourier).pack(side="left")
-    ttk.Button(analysis, text="Phân loại LBPH/SVM", command=self.show_svm).pack(side="right")
-
     views = ttk.Frame(body)
     views.pack(side="left", fill="both", expand=True)
     options = ttk.Frame(views)
@@ -128,8 +114,6 @@ def build(app):
     self.bind("<MouseWheel>", self.scroll_controls, add="+")
     self.bind("<Control-o>", lambda _: self.open_image())
     self.bind("<Control-s>", lambda _: self.save_result())
-
-
 def build_removal(app):
     editor = app.removal
     panel = app.object_panel
@@ -156,14 +140,12 @@ def build_removal(app):
     ttk.Button(row, text="Xóa vùng chọn", command=editor.clear).pack(side="left", expand=True, fill="x")
     ttk.Button(row, text="Lưu nhãn PNG", command=editor.save_sticker).pack(
         side="left", expand=True, fill="x", padx=(4, 0))
-
     repair = card(editor.sections["repair"], "Chỉnh nền từng phần")
     ttk.Label(repair, text="Khoanh nền mẫu bên trái và phần muốn sửa bên phải. "
               "Kéo lại để thay đổi từng khung.", style="Hint.TLabel", wraplength=284).pack(anchor="w")
     for text, command in (("Điền phần này", editor.fill), ("Lùi một phần", editor.undo_fill),
                           ("Bỏ hai khung", editor.clear_boxes), ("Sửa lại mặt nạ", editor.cancel)):
         ttk.Button(repair, text=text, command=command).pack(fill="x", pady=(6, 0))
-
     done = card(editor.sections["done"], "Ảnh sau khôi phục")
     for text, command in (("Chỉnh nền", editor.resume), ("Sửa lại mặt nạ", editor.cancel),
                           ("Lưu nhãn PNG", editor.save_sticker)):
