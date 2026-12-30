@@ -14,7 +14,7 @@ Giải nén cả thư mục rồi mở Mo_ung_dung.cmd, hoặc chạy main.py b�
 
 ## Xóa vật thể
 
-1. Mở ảnh và chuyển sang **Xóa vật thể**. Ở chế độ **Chủ thể**, bấm trái vào từng vật thể độc lập để thêm chủ thể cần xóa. Bấm phải để thêm điểm vào chủ thể hiện tại. Giữ Shift và bấm trái để loại nền. Giữ Ctrl và bấm trái lên vật dính trong vùng chọn để tách nhãn.
+1. Mở ảnh và chuyển sang **Xóa vật thể**. Ở chế độ **Chủ thể**, bấm trái để chọn, bấm phải để thêm điểm. Giữ Shift và bấm trái để loại nền. Giữ Ctrl và bấm trái lên vật dính trong vùng chọn để tách nhãn. Bấm trực tiếp lên vùng màu để đổi nhãn cần xóa.
 2. **Seed** lan theo độ chênh màu từ điểm bấm. Dùng thanh trượt hoặc mũi tên để chỉnh độ lan, độ chênh và bán kính cọ. **Cọ tô** thêm vùng xóa, **Cọ tẩy** bỏ dấu. Ứng dụng tự bảo vệ các nhãn khác.
 3. Khung bên phải tự hiện nhãn tách nền. Bấm **Lưu nhãn PNG** cạnh **Xóa vùng chọn** để lưu nhãn với nền trong suốt.
 4. Kiểm tra vùng đỏ rồi bấm **Xác nhận và xóa**. Ứng dụng tự lấy mẫu nền xung quanh.

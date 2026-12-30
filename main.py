@@ -86,7 +86,7 @@ class RemovalEditor:
     def change_tool(self, *_):
         tool, sel = self.tool.get(), self.selection
         if tool == "Chủ thể":
-            self.hint.set("Trái: thêm chủ thể mới · Phải: thêm điểm vào chủ thể\nShift + trái loại nền · Ctrl + trái tách vật thể")
+            self.hint.set("Trái chọn · Phải thêm điểm\nShift + trái loại nền · Ctrl + trái tách nhãn\nBấm vùng màu để chọn nhãn cần xóa.")
         elif tool == "Seed":
             self.hint.set("Bấm trái để chọn theo màu. Bấm phải để thêm điểm vào vùng chọn.")
         else:
@@ -134,7 +134,6 @@ class RemovalEditor:
             if event.num == 3: action = "add"
             elif event.state & 0x0001: action = "exclude"
             elif event.state & 0x0004: action = "split"
-            elif tool == "Chủ thể": action = "new_subject"
             else: action = "select"
             try:
                 self.selection.select(point[::-1], action, self.amount.get())
@@ -282,11 +281,7 @@ class RemovalEditor:
         if app.show_masks.get(): self.draw_points()
         app.headers[0].configure(text=f"Ảnh gốc · mặt nạ {selected.mean():.1%}")
         title = "Nhãn tách nền"
-        if sel.markers:
-            labels = len(sel.deletion_labels)
-            title = f"{labels} chủ thể/vùng được xóa"
-        elif len(sel.seeds) > 1:
-            title = f"{len(sel.seeds)} chủ thể được xóa"
+        if sel.markers: title = f"Nhãn {sel.active}/{1+len(sel.markers)} · bấm vùng màu để đổi"
         if selected.any():
             cutout = object_removal.sticker(sel.image, selected, counts)
             app.draw(app.right, object_removal.pixel_levels(cutout))
@@ -305,7 +300,7 @@ class App(tk.Tk):
         self.original = self.base = None
         self.manual = self.protected = self.directions = self.auto_flakes = self.auto_cracks = None
         self.last_point = None
-        self.wear_sample = self.scan_area = None
+        self.scan_area = None
         self.redraw_id = None
         self.status = tk.StringVar(value="Mở ảnh để bắt đầu.")
         self.tool = tk.StringVar(value="Cọ vùng hỏng")
@@ -449,7 +444,7 @@ class App(tk.Tk):
         self.auto_flakes = np.zeros(shape, dtype=bool)
         self.auto_cracks = np.zeros(shape, dtype=bool)
         self.directions = None
-        self.wear_sample = self.scan_area = None
+        self.scan_area = None
         self.rectangle_start = self.rectangle = None
     def open_image(self):
         path = filedialog.askopenfilename(filetypes=IMAGE_TYPES)
@@ -554,11 +549,6 @@ class App(tk.Tk):
         self.manual = refined
         self.scan_area = None
         self.invalidate(f"Đã thu hẹp mặt nạ còn {refined.sum():,} px.")
-    def clear_wear_sample(self):
-        if self.wear_sample is not None:
-            self.wear_sample = None
-            self.status.set("Đã bỏ mẫu màu. Có thể quét lại vùng hư nặng theo độ sáng.")
-            self.schedule_render()
     def scan_damage(self):
         if not self.need_image():
             return
@@ -578,14 +568,14 @@ class App(tk.Tk):
         try:
             for polarity in polarities:
                 proposed |= scan_wear(self.base, selected, self.protected, polarity, threshold,
-                                      self.wear_sample, thin_only=mode == "Nứt mảnh")
+                                      sample=None, thin_only=mode == "Nứt mảnh")
         except (ValueError, cv2.error) as exc:
             self.notice(str(exc))
             return
         finally:
             self.configure(cursor="")
         if not proposed.any():
-            self.notice("Chưa tìm thấy vết. Hạ ngưỡng, đổi loại vết hoặc bỏ mẫu màu rồi quét lại.")
+            self.notice("Chưa tìm thấy vết. Hạ ngưỡng hoặc đổi loại vết rồi quét lại.")
             return
         self.scan_area = selected.copy()
         self.manual = proposed
@@ -665,11 +655,6 @@ class App(tk.Tk):
             self.manual |= grow_region(self.base, point, self.brush.get(), self.tolerance.get())
             self.scan_area = None
             self.invalidate("Đã chọn vùng liên thông trong phạm vi cọ.")
-        elif mode == "Lấy mẫu màu bong":
-            self.wear_sample = point
-            self.show_masks.set(True)
-            self.status.set("Đã lấy màu tại dấu lam. Bấm Quét vùng hư nặng để dùng mẫu này.")
-            self.schedule_render()
         else:
             self.last_point = point
             self.stroke(point, point)
@@ -765,10 +750,6 @@ class App(tk.Tk):
                 sx, sy, ex, ey = self.rectangle
                 self.left.create_rectangle(x + sx*sw/w, y + sy*sh/h, x + ex*sw/w, y + ey*sh/h,
                                            outline="#ff8c96", width=2)
-            if self.mode == "restore" and self.wear_sample is not None:
-                sx, sy = self.wear_sample
-                px, py = x + sx*sw/w, y + sy*sh/h
-                self.left.create_oval(px-5, py-5, px+5, py+5, outline="#65dbff", width=2)
     @staticmethod
     def empty_view(canvas, text):
         canvas.placement = None

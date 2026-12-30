@@ -154,18 +154,15 @@ def cut_gap(group, points):
             if gap > best[0]:
                 best = gap, axis, a, b, p[1-axis]+q[1-axis], neck[a:b+1]
     return best[1:]
-def split_labels(mask, steps, seeds, markers, background=(), marker_labels=None):
+def split_labels(mask, steps, seeds, markers, background=()):
+    """Dùng chung đường cắt. Shift gán nhãn 0 (nền), Ctrl tạo nhãn mới."""
     if outside := [p for p in background if not mask[p]]:
         points = seeds + markers
         mask = connected(mask & (path_cost(steps, points) < 1.5 * path_cost(steps, outside)), points)
     labels = mask.astype(np.int32)
-    ids = {p: i for i, p in enumerate(seeds, 1)}
-    if marker_labels is None:
-        ids.update({p: i for i, p in enumerate(markers, len(seeds)+1)})
-    else:
-        ids.update(marker_labels)
+    ids = dict.fromkeys(seeds, 1) | {p: i for i, p in enumerate(markers, 2)}
     ids.update((p, 0) for p in background if mask[p])
-    pending = [(mask, ids)] if len(set(ids.values())) > 1 else []
+    pending = [(mask, ids)] if len(ids) > len(seeds) else []
     while pending:
         group, ids = pending.pop()
         first = next(iter(ids))
@@ -179,14 +176,14 @@ def split_labels(mask, steps, seeds, markers, background=(), marker_labels=None)
             edge = np.pad(steps[axis].swapaxes(1, axis), ((0, 0), (1, 0)))
             y, x = np.indices(area.shape, sparse=True)
             cost = area * (4/(4+edge) - 0.4) + 0.5*(x-(a+b)/2)**2/((b-a)**2+(2*y-mid)**2)
-            if neck.max() > 0.22:
+            if neck.max() > 0.22:  # Chỗ thắt rõ được ưu tiên hơn biên màu bên trong vật.
                 offset = (x - a - neck.argmax()) / max(3, 0.16*(b-a))
                 cost = 0.1*cost + 0.5*area + offset**2
             low, high = [p for p in ids if p[axis] <= a], [p for p in ids if p[axis] >= b]
             cost[[p[1-axis] for p in low], :a+1] = np.inf
             cost[[p[1-axis] for p in high], b+1:] = np.inf
             other = connected(group & seam(cost).swapaxes(1, axis), high)
-            part = connected(group & ~other, low)
+            part = connected(group & ~other, low)  # Lan lại sau khi cắt để loại mảnh rời.
         for region in (part, group & ~part):
             pending.append((region, {p: n for p, n in ids.items() if region[p]}))
     return labels
@@ -378,14 +375,12 @@ class Selection:
             self.expansion = 128 + round(0.45*t) if np.median(score) < 0.2*t else 128
     def clear(self):
         self.seeds, self.background, self.markers = [], [], []
-        self.marker_labels = {}
         self.active, self.automatic, self.base_mask = 1, True, None
-        self.deletion_labels = {1}
         self.grown.fill(0)
         self.edits.fill(0)
     def masks(self):
         labels = np.where(self.edits, self.edits, self.grown)
-        selected = np.isin(labels, tuple(sorted(self.deletion_labels)))
+        selected = labels == self.active
         keep = (labels > 0) & ~selected
         return selected, keep
     def regrow(self, value=None):
@@ -394,7 +389,7 @@ class Selection:
             if value is not None:
                 points = self.seeds + self.markers
                 self.base_mask = subject_mask(self.levels, self.model, points, value)
-            self.grown[:] = split_labels(self.base_mask, self.model[0], self.seeds, self.markers, self.background, self.marker_labels)
+            self.grown[:] = split_labels(self.base_mask, self.model[0], self.seeds, self.markers, self.background)
         else:
             self.grown.fill(0)
             for point in self.seeds:
@@ -402,62 +397,31 @@ class Selection:
     def switch(self, automatic, value):
         if self.automatic == automatic: return
         self.automatic, self.active = automatic, 1
-        self.deletion_labels = {1}
         self.markers.clear()
-        self.marker_labels.clear()
         self.background.clear()
         self.edits[self.edits > 1] = 1
         self.regrow(value)
     def select(self, point, action, value):
-        if action == "new_subject" and self.automatic:
-            if point in self.background:
-                self.background.remove(point)
-            if point not in self.seeds:
-                self.seeds.append(point)
-            self.active = len(self.seeds)
-            self.deletion_labels.add(self.active)
-            self.marker_labels = {p: label for p, label in self.marker_labels.items() if label <= len(self.seeds)}
-        elif action == "add":
+        if action == "add":
             if point in self.background: self.background.remove(point)
-            if self.automatic:
-                if not self.seeds: raise ValueError("Chọn chủ thể trước bằng nút chuột trái.")
-                if point not in self.seeds + self.markers:
-                    self.markers.append(point)
-                    self.marker_labels[point] = self.active
-            elif point not in self.seeds + self.markers:
-                self.seeds.append(point)
+            if point not in self.seeds + self.markers: self.seeds.append(point)
         elif self.automatic and action in ("exclude", "split"):
             if not self.seeds: raise ValueError("Chọn chủ thể trước khi đặt điểm phụ.")
             if action == "split" and not self.grown[point]:
                 raise ValueError("Ctrl + bấm vào vật khác trong vùng đã chọn.")
             if point in self.seeds + self.markers + self.background: return
-            if action == "exclude":
-                self.background.append(point)
-            else:
-                self.markers.append(point)
-                label = max(len(self.seeds), *(self.marker_labels.values() if self.marker_labels else (len(self.seeds),))) + 1
-                self.marker_labels[point] = label
-                self.deletion_labels.add(label)
+            (self.background if action == "exclude" else self.markers).append(point)
             return self.regrow()
         elif self.markers and (label := self.edits[point] or self.grown[point]) > 0:
             self.active = int(label)
-            if label in self.deletion_labels:
-                self.deletion_labels.remove(label)
-            else:
-                self.deletion_labels.add(label)
             return
         else:
             self.active, self.seeds = 1, [point]
-            self.deletion_labels = {1}
             self.background.clear()
             self.markers.clear()
             self.edits.fill(0)
         self.regrow(value)
     def paint(self, start, end, radius, tool):
-        if tool == "paint":
-            self.deletion_labels.add(self.active)
-        else:
-            self.deletion_labels.discard(self.active)
         brush_stroke(self.edits, start, end, radius, self.active if tool == "paint" else -1)
 class Repair:
     def __init__(self, selection):

@@ -25,6 +25,19 @@ def build(app):
                             style="Selected.Tab.TButton" if key == self.mode else "Tab.TButton")
         button.pack(side="left", padx=(0, 6))
         self.mode_buttons[key] = button
+    members = ttk.Frame(bar, style="Panel.TFrame", padding=(12, 5))
+    members.pack(side="right", padx=(12, 0))
+    ttk.Label(members, text="Thành viên nhóm", style="Hint.TLabel",
+              font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 2))
+    for index, (name, student_id) in enumerate((
+        ("Đỗ Nguyên Khang", "24110023"),
+        ("Nguyễn Đức Tín", "24110062"),
+        ("Trần Huy Hoàng", "24110018"),
+        ("Lê Đăng Minh", "24110033"),
+    )):
+        ttk.Label(members, text=f"{name} · {student_id}", style="Panel.TLabel").grid(
+            row=index % 2 + 1, column=index // 2, sticky="w", padx=(0, 12 if index < 2 else 0),
+        )
     ttk.Label(self, textvariable=self.status, padding=(20, 7), style="Muted.TLabel").pack(side="bottom", fill="x")
     body = ttk.Frame(self, padding=(20, 0, 20, 0))
     body.pack(fill="both", expand=True)
@@ -62,7 +75,7 @@ def build(app):
     marks = card(side, "Vùng xử lý")
     ttk.Combobox(marks, textvariable=self.tool, state="readonly", values=(
         "Khoanh chữ nhật", "Cọ vùng hỏng", "Bảo vệ chi tiết", "Tẩy dấu",
-        "Chọn theo điểm", "Lấy mẫu màu bong",
+        "Chọn theo điểm",
     )).pack(fill="x")
     self.control(marks, "Bán kính cọ", self.brush, 1, 120, 1)
     self.control(marks, "Độ lan khi chọn điểm", self.tolerance, 3, 75, 1)
@@ -79,7 +92,6 @@ def build(app):
     ttk.Button(actions, text="Quét vùng hư nặng", command=self.scan_damage).pack(side="left", fill="x", expand=True)
     ttk.Combobox(actions, textvariable=self.wear_polarity, state="readonly", width=8,
                  values=("Vết sáng", "Vết tối", "Cả hai", "Nứt mảnh")).pack(side="left", padx=(4, 0))
-    ttk.Button(marks, text="Bỏ mẫu màu bong", command=self.clear_wear_sample).pack(fill="x", pady=(4, 0))
     views = ttk.Frame(body)
     views.pack(side="left", fill="both", expand=True)
     options = ttk.Frame(views)
